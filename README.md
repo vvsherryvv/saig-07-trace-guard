@@ -1,3 +1,9 @@
+# #07 人与物图片轨迹溯源
+
+[本题一页说明](deliverables/07/summary.pdf) · [演示步骤](deliverables/07/demo.md) · [本地入口](http://127.0.0.1:8070/?7)
+
+![看板](deliverables/07/07-2.png)
+
 # 江岸街区离线工作台 · #07 至 #10
 
 [完整离线包与 SHA-256 校验](https://github.com/vvsherryvv/saig-07-trace-guard/releases/tag/v1.0.0) ｜ 四题共用模型与本地服务。请下载 street-suite-mac-arm64.zip，GitHub 自带的 Source code 不含模型和依赖。
