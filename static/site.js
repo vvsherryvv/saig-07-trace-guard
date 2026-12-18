@@ -57,11 +57,21 @@ const $ = (s) => document.getElementById(s),
     btn(
       '<img src="' +
         item.src +
+        '" data-role="' +
+        (item === target ? "reference" : "candidate") +
+        '" data-capture="' +
+        item.date +
+        "T" +
+        item.time +
+        '" data-point="' +
+        item.cam +
         '"><b>' +
         caption +
         "</b><br><small>C0" +
         (item.cam + 1) +
         " · " +
+        item.date +
+        " " +
         item.time +
         "</small>",
       fn,
@@ -156,8 +166,15 @@ function map(route = [], active = -1, fn = "point") {
     "</svg>"
   );
 }
+const localDay = () => new Date().toLocaleDateString("sv-SE");
+const dateInput = (id, value = localDay()) =>
+  '<input type="date" id="' + id + '" value="' + value + '">';
+let area8 = null,
+  frameFiles = [],
+  playback;
 let lib = Array.from({ length: 32 }, (_, i) => ({
     src: src(i < 16 ? "a" : "b", (i % 16) + 1),
+    date: localDay(),
     cam: Math.floor((i % 16) / 4),
     time: time(
       (i < 16 ? 902 : 840) + Math.floor((i % 16) / 4) * 10 + (i % 4) * 2,
@@ -177,6 +194,7 @@ function addPanel() {
       '<select id="camera">' +
         options(false) +
         "</select>" +
+        dateInput("importDay") +
         clock("stamp", "15:00") +
         "每张间隔 1 分钟" +
         file("addFiles") +
@@ -187,7 +205,7 @@ function addPanel() {
 }
 function clearLib() {
   if (num === 7) $("route").innerHTML = "";
-  lib = [];
+  clearInterval(playback);route=[];lib = [];
   results = [];
   serial++;
   $("library").innerHTML = addPanel();
@@ -198,7 +216,18 @@ async function addFiles(files) {
     t = $("stamp").valueAsNumber / 60000;
   if (!Number.isFinite(t) || files.length + lib.length > 160)
     return alert("请检查时间和数量，最多 160 张");
-  for (let f of files) lib.push({ cam, time: time(t++), src: await read(f) });
+  let date = $("importDay").value;
+  if (!date) return alert("请选择日期");
+  for (let f of files) {
+    let day = new Date(date + "T00:00:00Z");
+    day.setUTCMinutes(t);
+    lib.push({
+      cam,
+      date: day.toISOString().slice(0, 10),
+      time: time(t++),
+      src: await read(f),
+    });
+  }
   $("library").innerHTML = addPanel();
   search();
 }
@@ -212,7 +241,8 @@ async function custom(files) {
   target = {
     src: await read(files[0]),
     cam: +$("qc").value,
-    time: $("qt").value,
+    date: $("queryDay").value || localDay(),
+    time: $("qt").value || "00:00",
   };
   initSearch();
 }
@@ -222,10 +252,14 @@ function initSearch() {
       ? '<div class="grid"><div>' +
         card(
           "参考图 · " + cams[target.cam] + " " + target.time,
-          '<div class="photo"><img class="hero" style="max-height:none" src="' +
+          '<div class="photo"><img class="hero" style="max-height:none;aspect-ratio:auto" src="' +
             target.src +
             '">' +
-            (mode === "衣物" ? "<i></i>" : "") +
+            (target.box
+              ? boxMark(target.box)
+              : mode === "衣物"
+                ? "<i></i>"
+                : "") +
             "</div>" +
             line(
               ["衣物", "物品"]
@@ -240,11 +274,17 @@ function initSearch() {
                 '<select id="count"><option value="3">前三张</option><option value="8">前八张</option><option value="160">全部候选</option></select>' +
                 btn("开始检索", "search()", "primary"),
             ) +
-            "<small>衣物模式只比较青框内颜色，请确保框内只有衣物。物品模式请使用物品图。</small>" +
+            line(
+              btn("框选参考区域", "selectArea(-1)") +
+                btn("调整图库选区", "galleryAreas()") +
+                btn("时间线导出", "exportRoute()"),
+            ) +
+            "<small>仅框选衣物或物品，请避开头部。图库可逐图调整，未框选时默认使用中央区域。</small>" +
             line(
               '<select id="qc">' +
                 options(false) +
                 "</select>" +
+                dateInput("queryDay", target.date) +
                 clock("qt", target.time) +
                 file("custom", false),
             ) +
@@ -291,7 +331,32 @@ function initSearch() {
     '<div id="out"></div><div class="card" id="library">' +
     addPanel() +
     "</div>";
-  if (num === 7) $("qc").value = target.cam;
+  if (num === 7) {
+    $("qc").value = target.cam;
+    for (let id of ["qc", "qt", "queryDay"])
+      $(id).onchange = () => {
+        if ($("qt").value && $("queryDay").value) {
+          target = {
+            ...target,
+            cam: +$("qc").value,
+            time: $("qt").value,
+            date: $("queryDay").value,
+          };
+          search();
+        }
+      };
+  }
+  $("out").insertAdjacentHTML(
+    "beforebegin",
+    '<div class="card" id="criteria">' +
+      line(
+        '<label>最低相似分 <input type="number" min="0" max="100" id="floor" value="' +
+          (num === 7 ? (mode === "衣物" ? 40 : 50) : 18) +
+          '"></label><small>低于此分不显示，可调为 0 查看全部排名。相似分不是概率。</small>',
+      ) +
+      '<div id="explain" class="blue"></div></div>',
+  );
+  $("floor").onchange = search;
   search();
 }
 function quick(q) {
@@ -333,6 +398,7 @@ function save(i) {
   );
 }
 function exclude(i) {
+  clearInterval(playback);
   route.splice(i, 1);
   $("pop").close();
   drawRoute();
@@ -344,11 +410,17 @@ function drawRoute() {
       line(
         route
           .map((r, i) =>
-            btn("C0" + (r.cam + 1) + " " + r.time, "preview(" + i + ")"),
+            btn(
+              "C0" + (r.cam + 1) + " " + r.date.slice(5) + " " + r.time,
+              "preview(" + i + ")",
+            ),
           )
           .join(" → "),
       ) +
-      "<small>按同日时间排序，虚线仅连接点位。点击图片排除误匹配。</small>" +
+      line(
+        btn("逐点回放", "playRoute()") + btn("停止", "clearInterval(playback)"),
+      ) +
+      "<small>按抓拍日期和时间排序，虚线仅连接点位。点击图片排除误匹配。</small>" +
       route
         .slice(0, 5)
         .map(
@@ -378,6 +450,10 @@ async function search() {
     start = performance.now(),
     pool = lib.filter((r) => num === 9 || r.src !== target.src),
     q = target.src;
+  clearInterval(playback);
+  route = [];
+  results = [];
+  $("explain").textContent = "";
   $("out").innerHTML = "正在本机检索…";
   if (num === 7) $("route").innerHTML = "";
   try {
@@ -386,39 +462,46 @@ async function search() {
       let a = $("from").value,
         b = $("to").value,
         c = +$("filter").value;
-      let m = q.match(
-        /(下午|晚上|上午|早上)?\s*(\d{1,2})[点时:：](\d{1,2})?分?(以?前|以?后)?/,
-      );
-      if (m) {
-        let h = +m[2];
-        if (["下午", "晚上"].includes(m[1]) && h < 12) h += 12;
-        let t = time(h * 60 + Number(m[3] || 0));
-        pool = pool.filter((r) =>
-          m[4]?.includes("前")
-            ? r.time < t
-            : m[4]?.includes("后")
-              ? r.time > t
-              : r.time.startsWith(m[3] ? t : t.slice(0, 2)),
-        );
-      }
-      let k = cams.findIndex((s) => q.includes(s));
+      const parsed = parseConditions(q, cams);
+      let k = parsed.cam;
+      if (c >= 0 && k >= 0 && k !== c)
+        throw Error("描述与下拉点位冲突，请调整筛选");
+      if (!a || !b) throw Error("请填写完整筛选时间");
+      $("explain").textContent =
+        "描述时间 " +
+        parsed.label +
+        "　界面时段 " +
+        a +
+        " 至 " +
+        b +
+        "　" +
+        (cams[Math.max(k, c)] || "全部点位");
       pool = pool.filter(
         (r) =>
+          parsed.accept(r.time) &&
           inRange(r.time, a, b) &&
           (c < 0 || r.cam === c) &&
           (k < 0 || r.cam === k),
       );
     }
     if (!pool.length) throw Error("没有符合时间和点位的图片");
-    let { scores } = await api("search", {
+    let { scores, terms } = await api("search", {
       mode: num === 7 ? mode : "文字",
       query: q,
+      box: target.box,
+      boxes: pool.map((r) => r.box || null),
       images: pool.map((r) => r.src),
     });
     if (ticket !== serial) return;
+    if (terms?.length)
+      $("explain").textContent += "　识别词 " + terms.join("、");
+    let threshold = Math.min(100, Math.max(0, +$("floor").value));
     results = pool
       .map((r, i) => ({ ...r, score: scores[i] }))
+      .filter((r) => r.score >= threshold)
       .sort((a, b) => b.score - a.score);
+    if (!results.length)
+      throw Error("没有达到最低相似分的候选，请核对选区或调整条件");
     $("out").innerHTML = card(
       "候选图片　·　检索 " +
         pool.length +
@@ -429,9 +512,10 @@ async function search() {
         (num === 9 ? "row5" : "") +
         '"></div>',
     );
+    $("pictures").dataset.query = num === 9 ? q : "";
     if (num === 7) {
       route = [target, ...results.slice(0, +$("count").value)].sort((a, b) =>
-        a.time.localeCompare(b.time),
+        timelineKey(a).localeCompare(timelineKey(b)),
       );
       drawRoute();
     } else
@@ -441,10 +525,23 @@ async function search() {
           (r, i) =>
             "<div>" +
             tile(r, "preview(" + i + ")", "#" + (i + 1) + "　" + r.score) +
-            line(btn("导出图片", "save(" + i + ")")) +
+            line(
+              '<label><input type="checkbox" class="batch" value="' +
+                i +
+                '">选择</label>' +
+                btn("导出图片", "save(" + i + ")"),
+            ) +
             "</div>",
         )
         .join("");
+    if (num === 9)
+      $("pictures").insertAdjacentHTML(
+        "beforebegin",
+        line(
+          btn("全选当前结果", "selectAllResults()") +
+            btn("导出所选 ZIP", "bundle()", "primary"),
+        ),
+      );
   } catch (e) {
     if (ticket === serial) $("out").textContent = e.message;
   }
@@ -472,6 +569,10 @@ function setup8() {
           "抓拍起点" +
             clock("base", "15:00") +
             '间隔秒 <input id="gap" type="number" min="1" max="30" value="5"> 停留秒 <input id="limit" type="number" min="1" value="15">',
+        ) +
+        line(
+          btn("逐点回放", "playRoute()") +
+            btn("停止", "clearInterval(playback)"),
         ) +
         "<small>按抓拍时间判断，支持跨午夜。按时间顺序导入同一固定区域图片，单张无法判断持续停留。</small>" +
         line(file("load8")),
@@ -518,7 +619,12 @@ function toggle() {
 function demo8(i) {
   load8(Array.from({ length: 4 }, (_, j) => src("c", 4 * i + j + 1)));
 }
-async function load8(files) {
+async function load8(files, keep = false) {
+  if(!files.length)return;
+  if (!keep) {
+    area8 = null;
+    frameFiles = files;
+  }
   if (!files.length) return;
   let ticket = ++serial;
   frames = [];
@@ -528,13 +634,14 @@ async function load8(files) {
   try {
     for (let f of files) {
       let url = typeof f === "string" ? f : await read(f),
-        r = await api("observe", { src: url });
+        r = await api("observe", { src: url, box: area8 });
       if (ticket !== serial) return;
       frames.push({ ...r, src: url });
       current = frames.length - 1;
       render8();
     }
   } catch (e) {
+    if(ticket!==serial)return;
     alert(e.message);
     $("signal").textContent = "分析中断，请检查文件";
   }
@@ -551,6 +658,8 @@ function render8() {
     base = $("base").valueAsNumber / 1000;
   let valid =
     Number.isFinite(base) &&
+    Number.isInteger(gap) &&
+    Number.isInteger(limit) &&
     gap >= 1 &&
     gap <= 30 &&
     limit > 0 &&
@@ -560,21 +669,7 @@ function render8() {
     time(Math.floor((base + i * gap) / 60)) + ":" + pad((base + i * gap) % 60);
   let within = (i) =>
     valid && inRange(stamp(i).slice(0, 5), $("lo").value, $("hi").value);
-  let elapsed = 0;
-  for (let i = current; i > 0; i--) {
-    let a = frames[i],
-      b = frames[i - 1];
-    if (
-      !within(i) ||
-      !within(i - 1) ||
-      a.mask < 65 ||
-      b.mask < 65 ||
-      a.src === b.src ||
-      a.patch.reduce((s, x, j) => s + x * b.patch[j], 0) < 0.75
-    )
-      break;
-    elapsed += gap;
-  }
+  let elapsed = continuous(frames, current, within, gap);
   let reason =
     r.box >= 85
       ? "疑似携带超大包裹"
@@ -592,9 +687,11 @@ function render8() {
         ? "请检查时段和间隔"
         : !within(current)
           ? "不在值班时段 · 未提示"
-          : hit
-            ? reason + " · 请人工复核"
-            : "观察中 · 未触发提示") +
+          : !r.quality
+            ? "信息不足 · 选区过小或对比度过低"
+            : hit
+              ? reason + " · 请人工复核"
+              : "观察中 · 未触发提示") +
     "</div>";
   $("view").innerHTML = card(
     '固定区域　<span id="stamp8">' +
@@ -602,9 +699,15 @@ function render8() {
       "</span>　·　第 " +
       (current + 1) +
       " 张",
-    '<img class="hero" src="' +
+    '<div class="photo"><img class="hero" style="aspect-ratio:auto;max-height:none" src="' +
       r.src +
       '">' +
+      (area8 ? boxMark(area8) : "") +
+      "</div>" +
+      line(
+        btn("框选观察区域", "selectArea(-2)") +
+          "<small>框住完整主体，适用于整段序列</small>",
+      ) +
       line(
         btn("上一张", "choose8(" + Math.max(0, current - 1) + ")") +
           btn(
@@ -625,12 +728,17 @@ function render8() {
     .join("");
   $("stats").innerHTML = card(
     "当前画面 · 相对匹配分",
-    kpi({
-      全脸遮挡: r.mask + "%",
-      大件包裹: r.box + "%",
-      连续观察: elapsed + " 秒",
-    }) +
-      "<small>按中心区域连续性估计停留，不判断身份、装束风格或包裹内容。</small>",
+    '<progress style="width:100%" max="' +
+      Math.max(1, limit) +
+      '" value="' +
+      elapsed +
+      '"></progress>' +
+      kpi({
+        全脸遮挡: r.mask + "%",
+        大件包裹: r.box + "%",
+        连续观察: elapsed + " 秒",
+      }) +
+      "<small>按选区颜色连续性估计停留，重复帧中断计时，包裹大小仅为外观估计，不判断身份、装束风格或包裹内容。</small>",
   );
 }
 let titles = [
@@ -678,6 +786,9 @@ function record(action) {
   if (!note || !shift) return alert("请填入值班席位与记录说明");
   if (day !== dateKey()) return alert("日期已变化，请刷新页面");
   let log = JSON.parse(localStorage.getItem(key) || "[]");
+  let last = log.filter((e) => e.i === chosen).at(-1)?.action;
+  if (last === action || (action === "已处置" && last !== "确认"))
+    return alert("请先确认，且勿重复提交相同状态");
   log.push({
     i: chosen,
     action,
@@ -862,3 +973,142 @@ function zoom10() {
 if (num === 8) setup8();
 else if (num === 10) desk();
 else initSearch();
+function boxMark([a, b, c, d]) {
+  return (
+    '<i style="position:absolute;pointer-events:none;left:' +
+    a * 100 +
+    "%;top:" +
+    b * 100 +
+    "%;width:" +
+    (c - a) * 100 +
+    "%;height:" +
+    (d - b) * 100 +
+    '%"></i>'
+  );
+}
+function galleryAreas() {
+  modal(
+    '<h2>选择图片调整区域</h2><div class="tiles">' +
+      lib
+        .map((r, i) =>
+          tile(r, "selectArea(" + i + ")", r.box ? "已框选" : "选择区域"),
+        )
+        .join("") +
+      "</div>",
+  );
+}
+function selectArea(index) {
+  const f = index === -2 ? frames[current] : index === -1 ? target : lib[index];
+  let box = index === -2 ? area8 : f.box;
+  modal(
+    "<p>拖动框选" +
+      (index === -2 ? "固定观察范围" : "衣物或物品，请避开头部") +
+      '</p><div class="photo" style="width:fit-content;margin:auto;touch-action:none;cursor:crosshair" id="area"><img draggable="false" style="max-width:100%;max-height:58vh;display:block" src="' +
+      f.src +
+      '"><div id="mark">' +
+      (box ? boxMark(box) : "") +
+      "</div></div>" +
+      line(
+        btn("恢复默认", "applyArea(null)") +
+          btn("应用选区", "applyArea()", "primary"),
+      ),
+  );
+  let start;
+  function pos(e) {
+    let r = $("area").getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top].map((x, i) =>
+      Math.max(0, Math.min(1, x / (i ? r.height : r.width))),
+    );
+  }
+  $("area").onpointerdown = (e) => {
+    start = pos(e);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  $("area").onpointermove = (e) => {
+    if (!start) return;
+    let [x, y] = pos(e),
+      [a, b] = start;
+    box = [Math.min(x, a), Math.min(y, b), Math.max(x, a), Math.max(y, b)];
+    $("mark").innerHTML = boxMark(box);
+  };
+  $("area").onpointerup = () => (start = null);
+  window.applyArea = (v = box) => {
+    if (v && (v[2] - v[0] < 0.02 || v[3] - v[1] < 0.02))
+      return alert("选区过小");
+    $("pop").close();
+    if (index === -2) {
+      area8 = v;
+      load8(frameFiles, true);
+    } else if (index === -1) {
+      target = { ...target, box: v };
+      initSearch();
+    } else {
+      f.box = v;
+      search();
+    }
+  };
+}
+function exportRoute() {
+  if (!route.length) return alert("请先检索");
+  const csv =
+    "抓拍日期,时间,点位,相似分\n" +
+    route
+      .map((r) =>
+        [r.date, r.time, cams[r.cam], r === target ? "参考图" : r.score].join(
+          ",",
+        ),
+      )
+      .join("\n");
+  const url = URL.createObjectURL(
+    new Blob(["\ufeff", csv], { type: "text/csv" }),
+  );
+  download(url, "候选轨迹.csv");
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function playRoute() {
+  clearInterval(playback);
+  let i = 0;
+  playback = setInterval(() => {
+    if (i >= route.length) {
+      clearInterval(playback);
+      return;
+    }
+    $("route").querySelector("svg").outerHTML = map(
+      route.slice(0, i + 1).map((r) => r.cam),
+      route[i].cam,
+    );
+    Array.from($("pictures").children).forEach((el, j) =>
+      el.classList.toggle("active", i === j),
+    );
+    i++;
+  }, 800);
+}
+function selectAllResults() {
+  const boxes = [...document.querySelectorAll(".batch")];
+  let on = boxes.some((b) => !b.checked);
+  boxes.forEach((b) => (b.checked = on));
+}
+async function bundle() {
+  let items = [...document.querySelectorAll(".batch:checked")].map((el) => {
+    const r = results[+el.value];
+    return {
+      src: r.src,
+      stamp: "C0" + (r.cam + 1) + "_" + r.date + "_" + r.time.replace(":", ""),
+    };
+  });
+  if (!items.length) return alert("请先选择图片");
+  try {
+    const r = await fetch("/api/bundle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    if (!r.ok)
+      throw Error((await r.json()).detail || "导出失败，请减少图片数量");
+    let url = URL.createObjectURL(await r.blob());
+    download(url, "检索结果.zip");
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  } catch (e) {
+    alert(e.message);
+  }
+}

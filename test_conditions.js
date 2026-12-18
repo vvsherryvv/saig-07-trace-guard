@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict')
+const {parseConditions,timelineKey,continuous}=require('./static/conditions.js')
+const times=['00:10','14:59','15:00','15:01','15:20','15:42','16:00','23:56']
+function test(q,expected){assert.deepEqual(times.filter(parseConditions(q,[]).accept),expected)}
+test('下午三点到三点二十分的红外套',['15:00','15:01','15:20'])
+test('下午3点之后',['15:01','15:20','15:42','16:00','23:56'])
+test('下午三点半之前',times.slice(0,5))
+test('23:50到00:20',['00:10','23:56'])
+assert.throws(()=>parseConditions('没有红外套',[]))
+assert.throws(()=>parseConditions('25:00',[]))
+assert(timelineKey({date:'2026-12-18',time:'23:59'})<timelineKey({date:'2026-12-19',time:'00:00'}))
+const seq=s=>Array.from(s,digest=>({digest,mask:85,quality:true,patch:[1]}))
+assert.equal(continuous(seq('abcd'),3,()=>true,5),15)
+assert(continuous(seq('abab'),3,()=>true,5)<15)
+assert.equal(continuous(seq('abcd'),3,i=>i>=2,5),5)
+assert.equal(continuous(seq('a'),0,()=>true,5),0)
+console.log('conditions passed')
