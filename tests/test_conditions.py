@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 @pytest.mark.skipif(not shutil.which("node"), reason="node runtime not available")
 def test_frontend_conditions_js():
     res = subprocess.run(
-        ["node", str(ROOT / "test_conditions.js")],
+        ["node", str(ROOT / "tests/test_conditions.js")],
         cwd=ROOT,
         capture_output=True,
         text=True,

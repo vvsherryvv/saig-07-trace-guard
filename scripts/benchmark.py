@@ -1,3 +1,4 @@
+from pathlib import Path
 import httpx, time, json
 
 c = httpx.Client(base_url="http://127.0.0.1:8070", timeout=90, trust_env=False)
@@ -42,4 +43,4 @@ for i in range(1, 17):
     prev = p
     print(i, r)
     out.append(r)
-json.dump(out, open("results.json", "w"), ensure_ascii=False, indent=2)
+json.dump(out, open(Path(__file__).resolve().parents[1] / "reports/results.json", "w"), ensure_ascii=False, indent=2)

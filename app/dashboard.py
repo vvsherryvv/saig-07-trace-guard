@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 class Desk(SimpleHTTPRequestHandler):
     def translate_path(self, path):
-        base = Path(__file__).resolve().parent
+        base = Path(__file__).resolve().parents[1]
         url = urlsplit(path).path
         if url == "/":
             url = "/static/index.html"
