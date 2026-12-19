@@ -1,11 +1,21 @@
 const $ = (s) => document.getElementById(s),
   num = Number(location.search.slice(1)) || 7,
   names = ["轨迹溯源", "遮面与包裹", "一句话查图", "统一复核"],
-  cams = ["巴公房子", "街心广场", "江滩步道", "老街牌坊"],
+  cams = [
+    "高空天桥商业街",
+    "高空十字路口",
+    "高空步行广场",
+    "高空商业连廊",
+    "高空宽阔街口",
+    "高空商铺街口",
+    "高空老街牌坊",
+    "高空临街通道",
+    "高空清澈路口",
+  ],
   steps = [
-    "选样图或上传目标照片|选“按衣物”或“按物品”查找|右边看地图轨迹，下方看相似图",
-    "先点「开启提示」打开开关|选样图或上传连续照片|看顶部提醒和遮面/包裹评分",
-    "直接打中文描述，或点快捷词|可按点位和时间缩小范围|点图片放大查看或批量导出",
+    "已接入 9 路高空监控图库（一帧一图）|点参考画面或框选目标查找|右边看跨点轨迹，下方看相似帧",
+    "默认接入 C08 高空临街通道连续帧|点「开启提示」进入实时值班模式|看顶部提醒与连续停留评分",
+    "已汇总 C01–C09 全部高空监控抓拍帧|直接打中文描述搜车/人/场景|点图片放大核对或批量导出",
     "点击左侧点位或事件列表|看截图并点快捷语快速填说明|点确认/误报/已处置，一键出日报",
   ],
   pad = (n) => String(n).padStart(2, "0"),
@@ -132,14 +142,19 @@ function modal(s) {
 }
 function map(route = [], active = -1, fn = "point") {
   let pts = [
-    [104, 88],
-    [310, 78],
-    [474, 212],
-    [193, 226],
+    [82, 56],
+    [244, 52],
+    [408, 56],
+    [136, 146],
+    [298, 142],
+    [468, 146],
+    [98, 232],
+    [276, 234],
+    [452, 232],
   ];
   return (
-    '<svg viewBox="0 0 600 300" class="map"><defs><pattern id="p" width="60" height="40" patternUnits="userSpaceOnUse"><rect width="54" height="35" rx="5" fill="#152e47"/></pattern></defs><rect width="600" height="300" fill="url(#p)"/><path d="M550 0 Q460 164 596 300" stroke="#124a67" stroke-width="72" fill="none"/><path d="M0 100L600 65 M0 263L530 205 M80 0L220 300 M263 0L414 300 M0 165L510 145" stroke="#34516a" stroke-width="16" fill="none"/><text x="244" y="158" fill="#a9cce8" font-size="14">黎黄陂路</text><text x="20" y="28" fill="#aad1ea">北 ↑　模拟街区</text><polyline fill="none" stroke="#51ebc1" stroke-width="5" stroke-dasharray="10 4" points="' +
-    route.map((i) => pts[i].join(",")).join(" ") +
+    '<svg viewBox="0 0 600 300" class="map"><defs><pattern id="p" width="60" height="40" patternUnits="userSpaceOnUse"><rect width="54" height="35" rx="5" fill="#152e47"/></pattern></defs><rect width="600" height="300" fill="url(#p)"/><path d="M550 0 Q460 164 596 300" stroke="#124a67" stroke-width="72" fill="none"/><path d="M0 100L600 65 M0 263L530 205 M80 0L220 300 M263 0L414 300 M0 165L510 145" stroke="#34516a" stroke-width="16" fill="none"/><text x="20" y="24" fill="#aad1ea" font-size="12">北 ↑　9 路高空监控点位</text><polyline fill="none" stroke="#51ebc1" stroke-width="4" stroke-dasharray="9 4" points="' +
+    route.filter((i) => pts[i]).map((i) => pts[i].join(",")).join(" ") +
     '"/>' +
     pts
       .map(
@@ -152,15 +167,15 @@ function map(route = [], active = -1, fn = "point") {
           x +
           " " +
           y +
-          ')"><circle r="20" fill="' +
+          ')"><circle r="16" fill="' +
           (active === i
             ? "#f59340"
             : route.includes(i)
               ? "#067e74"
               : "#1169ad") +
-          '" stroke="white" stroke-width="2"/><text text-anchor="middle" y="6" fill="white">0' +
+          '" stroke="white" stroke-width="1.8"/><text text-anchor="middle" y="5" font-size="11" fill="white">0' +
           (i + 1) +
-          '</text><rect x="-49" y="23" width="98" height="26" rx="6" fill="#091425"/><text y="42" fill="white" text-anchor="middle">' +
+          '</text><rect x="-56" y="18" width="112" height="22" rx="5" fill="#091425"/><text y="33" font-size="11" fill="white" text-anchor="middle">' +
           cams[i] +
           "</text></g>",
       )
@@ -183,10 +198,11 @@ let lib = Array.from({ length: 32 }, (_, i) => ({
     ),
   })),
   target = lib[0],
-  mode = "衣物",
+  mode = "物品",
   results = [],
   route = [],
-  serial = 0;
+  serial = 0,
+  cameraGalleryReady = false;
 function addPanel() {
   return (
     "<details><summary>📁 管理图库（当前 " +
@@ -234,8 +250,7 @@ async function addFiles(files) {
   search();
 }
 function selectTarget(i) {
-  target = lib[i];
-  mode = i ? "物品" : "衣物";
+  target = lib[i] || lib[0];
   initSearch();
 }
 async function custom(files) {
@@ -255,13 +270,15 @@ function initSearch() {
         card(
           "目标参考图 · " + cams[target.cam] + " " + target.time,
           line(
-            (lib[0]?.src === src("a", 1)
-              ? '<span class="tag-label">一键试用：</span>' +
+            (cameraGalleryReady
+              ? '<span class="tag-label">切换监控参考帧：</span>' +
                 [
-                  ["🧥 红衣背包", 0],
-                  ["🧳 黄色箱子", 1],
-                  ["🛵 电动车", 2],
+                  ["C07 老街牌坊", 24],
+                  ["C02 十字路口", 4],
+                  ["C09 清澈路口", 32],
+                  ["C01 天桥商业街", 0],
                 ]
+                  .filter(([, i]) => lib[i])
                   .map(([s, i]) =>
                     btn(
                       s,
@@ -318,21 +335,23 @@ function initSearch() {
         ) +
         '</div><div id="route"></div></div>'
       : card(
-          "🔍 输入中文一句话找图",
+          "🔍 中文一句话搜 9 路高空监控抓拍帧（共 " + lib.length + " 帧 · 一帧一图）",
           line(
-            '<input class="stretch" id="text" value="下午3点后穿红外套、背黑色双肩包的人" placeholder="直接打字描述，如：穿红色外套背双肩包的人 / 黄色行李箱" onkeydown="if(event.key===\'Enter\')search()">' +
-              btn("🔍 查找图片", "search()", "primary"),
+            '<input class="stretch" id="text" value="十字路口的白色轿车" placeholder="直接搜监控里的目标，如：白色轿车、红色汽车、白色货车、公交车、斑马线行人、古风牌坊、过街天桥" onkeydown="if(event.key===\'Enter\')search()">' +
+              btn("🔍 查找监控帧", "search()", "primary"),
           ) +
             line(
-              '<span class="tag-label">点一下直接搜：</span>' +
+              '<span class="tag-label">监控热词直搜：</span>' +
                 [
-                  "黄色行李箱",
-                  "绿色电动车",
-                  "蓝色雨伞",
-                  "橙色背包",
-                  "白狗",
-                  "绿色长裙",
-                  "黄色雨衣",
+                  "白色轿车",
+                  "红色汽车",
+                  "白色货车",
+                  "公交车",
+                  "斑马线行人",
+                  "过街天桥",
+                  "古风牌坊",
+                  "商业连廊",
+                  "电动车",
                 ]
                   .map((q) => btn(q, "quick('" + q + "')"))
                   .join(""),
@@ -348,7 +367,7 @@ function initSearch() {
                 '<label>最低相似分 <input type="number" min="0" max="100" id="floor" value="18"></label>' +
                 btn("应用筛选", "search()", "primary"),
             ) +
-            "<small>低于最低分的图片不显示，调为 0 可看全部排序结果。</small></details>",
+            "<small>所有候选均来自 C01–C09 公开高空监控视频逐帧抽图（每帧一张）。调低最低分可查看全部排序。</small></details>",
         );
   $("app").innerHTML =
     q +
@@ -535,11 +554,11 @@ async function search() {
       drawRoute();
     } else
       $("pictures").innerHTML = results
-        .slice(0, 10)
+        .slice(0, 15)
         .map(
           (r, i) =>
             "<div>" +
-            tile(r, "preview(" + i + ")", "#" + (i + 1) + "　" + r.score) +
+            tile(r, "preview(" + i + ")", "#" + (i + 1) + " · " + (cams[r.cam] || "") + " (" + r.score + ")") +
             line(
               '<label><input type="checkbox" class="batch" value="' +
                 i +
@@ -569,16 +588,10 @@ function setup8() {
   $("app").innerHTML =
     '<div class="grid"><div><div id="signal"></div><div id="view"></div></div><div>' +
     card(
-      "🎯 样图演练 · 点一下立即切换场景",
+      "📹 监控连续帧序列（C08 高空临街通道）",
       line(
-        [
-          ["🎭 持续遮面", 0],
-          ["📦 超大包裹", 1],
-          ["🚶 普通游客", 2],
-          ["🔍 更多对照", 3],
-        ]
-          .map(([s, i]) => btn(s, "demo8(" + i + ")"))
-          .join("") + file("load8", true, "📤 上传连续照片"),
+        '<span class="tag-label">当前已加载监控抽帧，或手动导入：</span>' +
+          file("load8", true, "📤 上传连续监控帧"),
       ) + '<div id="frames" class="tiles"></div>',
     ) +
     '<div id="stats"></div>' +
@@ -618,7 +631,12 @@ function setup8() {
     ) +
     "</div></div>";
   for (let k of ["lo", "hi", "base", "gap", "limit"]) $(k).oninput = render8;
-  demo8(0);
+  load8([
+    "/camera_frames/C08_01.jpg",
+    "/camera_frames/C08_02.jpg",
+    "/camera_frames/C08_03.jpg",
+    "/camera_frames/C08_04.jpg",
+  ]);
 }
 function play8() {
   clearInterval(playback);
@@ -1017,9 +1035,28 @@ function desk() {
 function zoom10() {
   modal('<img style="width:100%" src="' + events[chosen].src + '">');
 }
-if (num === 8) setup8();
-else if (num === 10) desk();
-else initSearch();
+async function boot() {
+  try {
+    const r = await fetch("/camera_frames/manifest.json");
+    if (r.ok) {
+      const items = await r.json();
+      if (Array.isArray(items) && items.length) {
+        lib = items.map((m) => ({
+          src: "/camera_frames/" + m.file,
+          date: localDay(),
+          cam: m.cam,
+          time: m.time,
+        }));
+        target = lib.find((x) => x.cam === 6) || lib[0];
+        cameraGalleryReady = true;
+      }
+    }
+  } catch {}
+  if (num === 8) setup8();
+  else if (num === 10) desk();
+  else initSearch();
+}
+boot();
 function boxMark([a, b, c, d]) {
   return (
     '<i style="position:absolute;pointer-events:none;left:' +

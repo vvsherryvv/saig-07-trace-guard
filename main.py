@@ -17,6 +17,9 @@ app.add_middleware(
 )
 for d in ("static", "sample_data"):
     app.mount("/" + d, StaticFiles(directory=root / d))
+camera_frames_dir = root.parent / "workbench/media/frames"
+if camera_frames_dir.is_dir():
+    app.mount("/camera_frames", StaticFiles(directory=camera_frames_dir))
 
 
 @app.get("/")
@@ -47,6 +50,8 @@ def read(src):
     try:
         if re.fullmatch("/sample_data/[abc]/[01][0-9].png", src):
             src = root / src[1:]
+        elif re.fullmatch(r"/camera_frames/C0[1-9]_[0-9]{2}\.jpg", src) and camera_frames_dir.is_dir():
+            src = camera_frames_dir / Path(src).name
         elif src.startswith("data:image/") and len(src) < 22000000:
             src = BytesIO(base64.b64decode(src.split(",", 1)[1], validate=True))
         else:
@@ -102,6 +107,17 @@ def features(src, mode, box=None):
         # Restrict comparison to a centered garment swatch. No full-frame embedding.
         f = region(im, box or (0.412, 0.39, 0.588, 0.575))
         out = (torch.cat([hist(f), hist(f.crop((40, 0, 184, 224)))]), hist(f))
+    elif mode == "文字":
+        # Multi-crop overhead CCTV encoding (full frame + 2x2 quadrants + center) so small vehicles/pedestrians retrieve accurately
+        crops = [
+            im,
+            region(im, (0.0, 0.0, 0.55, 0.55)),
+            region(im, (0.45, 0.0, 1.0, 0.55)),
+            region(im, (0.0, 0.45, 0.55, 1.0)),
+            region(im, (0.45, 0.45, 1.0, 1.0)),
+            region(im, (0.2, 0.2, 0.8, 0.8)),
+        ]
+        out = (encode(crops), hist(region(im, (0.26, 0.25, 0.74, 0.99))))
     else:
         if box:
             im = region(im, box)
@@ -122,8 +138,34 @@ def features(src, mode, box=None):
     return out
 
 
-lex = "红:red 黑:black 蓝:blue 白:white 黄:yellow 绿:green 粉:pink 橙:orange 紫:purple 棕:brown 灰:gray 外套:jacket 夹克:jacket 上衣:shirt 雨衣:raincoat 衬衫:shirt 短袖:t-shirt 双肩包:backpack 背包:backpack 书包:backpack 包裹:parcel 纸箱:cardboard_box 行李箱:suitcase 拉杆箱:suitcase 箱子:suitcase 电动车:motor_scooter 电瓶车:motor_scooter 摩托车:motorcycle 自行车:bicycle 单车:bicycle 雨伞:umbrella 伞:umbrella 狗:dog 大衣:coat 裙:dress 牛仔裤:jeans 锥:traffic_cone 帽:hat 条纹:striped 骑:riding 拖:pulling 拿:holding 穿:wearing"
-lex += " 皮箱:suitcase 旅行箱:suitcase 背囊:backpack 双肩背包:backpack 电动自行车:electric_bicycle 电摩:motor_scooter 小狗:dog 雨披:raincoat 风衣:coat T恤:t-shirt 卫衣:hoodie 运动鞋:sneakers 箱包:luggage 紫色:purple 褐:brown 咖啡色:brown 粉红:pink 遮阳伞:umbrella 轿车:car 纸盒:cardboard_box 手提包:handbag 挎包:shoulder_bag 行李:luggage"
+lex = (
+    # Colors
+    "白色:white 黑色:black 红色:red 蓝色:blue 黄色:yellow 绿色:green 灰色:gray 银色:silver 橙色:orange 紫色:purple 棕色:brown 粉色:pink 粉红:pink 咖啡色:brown 浅色:light_colored 深色:dark_colored "
+    "红:red 黑:black 蓝:blue 白:white 黄:yellow 绿:green 粉:pink 橙:orange 紫:purple 棕:brown 灰:gray 银:silver 褐:brown "
+    # Vehicles (overhead CCTV core vocabulary)
+    "白色轿车:white_sedan_car 白色汽车:white_car 白色小车:white_car 白色货车:white_box_delivery_truck_on_road 白色面包车:white_van "
+    "红色汽车:red_sedan_car_on_asphalt_road 红色轿车:red_sedan_car_on_asphalt_road 黑色汽车:black_car 黑色轿车:black_sedan_car 蓝色货车:blue_truck 黄色出租车:yellow_taxi "
+    "白车:white_car 黑车:black_car 红车:red_car 蓝车:blue_car 出租车:taxi 的士:taxi "
+    "小汽车:car 小轿车:sedan_car 轿车:sedan_car 汽车:car 小车:car 车辆:vehicles 车流:busy_road_traffic 车队:many_cars 停车场:parking_lot_with_cars 停车:parked_cars "
+    "公交车:city_bus 公交:city_bus 大巴:bus 客车:bus "
+    "厢式货车:white_box_truck 大货车:truck 货车:cargo_truck 卡车:truck 面包车:van 商务车:van "
+    "三轮车:three_wheel_tricycle 电三轮:three_wheel_tricycle 电动自行车:electric_scooter 电动车:electric_scooter 电瓶车:electric_scooter 电摩:motor_scooter 摩托车:motorcycle 自行车:bicycle 单车:bicycle 骑车:cyclist_riding_bike 骑行:people_riding_scooters "
+    # Pedestrians & attire
+    "密集人群:dense_crowd_of_pedestrians 大客流:crowded_pedestrian_street 人群:crowd_of_people 很多人:many_pedestrians 行人:pedestrians_walking 路人:pedestrians 游客:tourists "
+    "穿白衣:person_in_white_shirt 穿黑衣:person_in_black_clothes 穿红衣:person_in_red_jacket 穿蓝衣:person_in_blue "
+    "外套:jacket 夹克:jacket 上衣:shirt 雨衣:raincoat 雨披:raincoat 衬衫:shirt 短袖:t-shirt T恤:t-shirt 卫衣:hoodie 大衣:coat 风衣:coat 裙:dress 牛仔裤:jeans 运动鞋:sneakers 帽:hat "
+    "双肩背包:backpack 双肩包:backpack 背包:backpack 书包:backpack 背囊:backpack 包裹:parcel 纸箱:cardboard_box 纸盒:cardboard_box "
+    "行李箱:suitcase 拉杆箱:suitcase 皮箱:suitcase 旅行箱:suitcase 箱包:luggage 行李:luggage 箱子:suitcase 手提包:handbag 挎包:shoulder_bag "
+    "遮阳伞:umbrella 雨伞:umbrella 伞:umbrella 撑伞:umbrella 小狗:dog 狗:dog 锥:traffic_cone 条纹:striped "
+    # Overhead street landmarks & scenes
+    "十字路口:four_way_street_intersection 路口:street_intersection 斑马线:white_zebra_crosswalk 人行横道:zebra_crosswalk "
+    "过街天桥:pedestrian_overpass_bridge 人行天桥:pedestrian_overpass_bridge 天桥:pedestrian_overpass_bridge 横幅:red_banner_on_bridge 标语:red_banner "
+    "古风牌坊:traditional_chinese_archway_gate 老街牌坊:traditional_chinese_archway_gate 牌坊:chinese_archway_gate 门楼:chinese_archway_gate "
+    "步行广场:open_paved_public_plaza 广场:open_paved_plaza 商业街:busy_commercial_street 步行街:pedestrian_shopping_street 商铺:street_shops 商店:shops "
+    "商业连廊:indoor_shopping_mall_corridor 商场:indoor_shopping_mall 大厅:indoor_mall_corridor 连廊:indoor_mall_walkway 室内:indoor_mall "
+    "行道树:green_street_trees 绿树:green_trees 树木:trees 树:trees 马路:city_road 车道:road_lanes 街道:city_street 人行道:sidewalk 阳光:bright_sunlight "
+    "骑:riding 拖:pulling 拿:holding 穿:wearing"
+)
 words = dict(x.split(":") for x in lex.split())
 
 
@@ -132,8 +174,37 @@ def translate(q):
         raise HTTPException(422, "暂不支持否定条件，请改写为需要查找的物品或颜色。")
     terms = re.findall("|".join(sorted(words, key=len, reverse=True)), q)
     if not set(terms) - set("穿骑拖拿"):
-        raise HTTPException(422, "未识别到物品或颜色，请换用外套、背包、行李箱等描述")
-    return "street photograph of " + " ".join(words[t].replace("_", " ") for t in terms)
+        raise HTTPException(422, "未识别到监控目标或场景词，可尝试：白色轿车、红色汽车、公交车、货车、电动车、斑马线、天桥、牌坊、人群等")
+    # Deduplicate consecutive identical English phrases
+    eng = []
+    for t in terms:
+        w = words[t].replace("_", " ")
+        if not eng or eng[-1] != w:
+            eng.append(w)
+    desc = " ".join(eng)
+    return desc
+
+
+@lru_cache(128)
+def overhead_phrase(desc: str):
+    prompts = [
+        f"a photo of {desc}",
+        f"{desc}",
+        f"close-up of {desc}",
+    ]
+    vecs = normalize(net.encode_text(clip.tokenize(prompts, truncate=True).to(device)).float(), dim=-1)
+    return normalize(vecs.mean(0), dim=0).cpu()
+
+
+@lru_cache(4)
+def street_baseline():
+    prompts = [
+        "a busy street view",
+        "overhead street surveillance photo",
+        "urban road traffic scene",
+    ]
+    vecs = normalize(net.encode_text(clip.tokenize(prompts, truncate=True).to(device)).float(), dim=-1)
+    return normalize(vecs.mean(0), dim=0).cpu()
 
 
 @app.post("/search")
@@ -148,13 +219,21 @@ def search(data: dict):
             raise HTTPException(422, "图库需 1 至 160 张")
         if mode == "文字":
             q = translate(data["query"][:150])
-            vec = phrase(q)
+            vec = overhead_phrase(q)
+            base_vec = street_baseline()
         else:
             vec, color, *q_hue = features(data["query"], mode, data.get("box"))
         scores = []
         for src, box in zip(data["images"], boxes):
             v, c, *hue = features(src, mode, box)
-            score = float(v @ vec)
+            if mode == "文字":
+                sims = (v @ vec).tolist()
+                base_sims = (v @ base_vec).tolist()
+                # Per-crop background-debiased scoring: cancels generic street bias per quadrant so small targets pop
+                diffs = [s - 0.55 * b for s, b in zip(sims, base_sims)]
+                score = max(0.0, 0.45 * diffs[0] + 0.55 * max(diffs[1:]) + 0.16)
+            else:
+                score = float(v @ vec)
             if mode == "衣物":
                 score /= 2
             if mode == "物品":
@@ -244,7 +323,7 @@ def bundle(data: dict):
         for i, item in enumerate(items, 1):
             im = read(item["src"])
             stamp = item.get("stamp", "")
-            if not re.fullmatch(r"C0[1-4]_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}", stamp):
+            if not re.fullmatch(r"C0[1-9]_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}", stamp):
                 raise HTTPException(422, "抓拍时间无效")
             raw = BytesIO()
             im.save(raw, format="PNG")
