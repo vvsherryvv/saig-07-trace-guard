@@ -24,7 +24,7 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture(scope="module")
 def client():
     from fastapi.testclient import TestClient
-    import main
+    from app import main
 
     return TestClient(main.app)
 

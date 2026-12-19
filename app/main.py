@@ -2,7 +2,8 @@ from pathlib import Path
 from functools import lru_cache
 from io import BytesIO
 import base64, threading, hashlib, re
-import torch, clip, numpy as np
+import torch, numpy as np
+from models import clip
 from PIL import Image, ImageOps
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -10,7 +11,7 @@ from fastapi.responses import FileResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from torch.nn.functional import normalize
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[1]
 app = FastAPI(docs_url=None, redoc_url=None)
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
