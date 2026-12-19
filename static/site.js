@@ -608,7 +608,8 @@ function setup8() {
         "<small>按抓拍时间判断是否在值班时段内（支持跨午夜）。单张图无法判断持续停留。</small>",
     ) +
     card(
-      "👮 人工复核记录",
+      "👮 人工复核确认（必须由人判断）",
+      '<div class="review-disclaimer">系统仅作外观提示、不识别人脸与身份、不自动定性或处置，请值班人员核对画面后记录判断。</div>' +
       line(
         ["🔎 待核查", "✕ 排除提示", "👀 信息不足"]
           .map((s) => btn(s, "note8('" + s + "')"))
@@ -983,7 +984,8 @@ function desk() {
         "<small>模拟事件时间与点位。原演示截图用于复核示例。</small>",
     ) +
     card(
-      "人工复核记录",
+      "👮 人工复核确认（必须由人判断）",
+      '<div class="review-disclaimer">仅记录人工复核操作，系统不自动定性、不自动派单。历史保存在本机浏览器。</div>' +
       line(
         '<input id="shift" aria-label="席位" value="值班一席" maxlength="20" style="width:115px"><input id="note" class="stretch" maxlength="150" placeholder="填写或点下方快捷语填入核对说明">',
       ) +
