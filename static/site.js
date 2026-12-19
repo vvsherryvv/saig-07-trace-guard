@@ -3,10 +3,10 @@ const $ = (s) => document.getElementById(s),
   names = ["轨迹溯源", "遮面与包裹", "一句话查图", "统一复核"],
   cams = ["巴公房子", "街心广场", "江滩步道", "老街牌坊"],
   steps = [
-    "选择衣物或物品|跨点位找相似图|按时间逐张核对",
-    "设定值班时段|手动开启提示|连续观察并复核",
-    "输入中文描述|限定时间和点位|核对后导出",
-    "选择地图点位|核对图片并记录|生成值班日报",
+    "选样图或上传目标照片|选“按衣物”或“按物品”查找|右边看地图轨迹，下方看相似图",
+    "先点「开启提示」打开开关|选样图或上传连续照片|看顶部提醒和遮面/包裹评分",
+    "直接打中文描述，或点快捷词|可按点位和时间缩小范围|点图片放大查看或批量导出",
+    "点击左侧点位或事件列表|看截图并点快捷语快速填说明|点确认/误报/已处置，一键出日报",
   ],
   pad = (n) => String(n).padStart(2, "0"),
   time = (n) => pad(Math.floor(n / 60) % 24) + ":" + pad(n % 60),
@@ -30,12 +30,14 @@ const $ = (s) => document.getElementById(s),
           '<option value="' + i + '">C0' + (i + 1) + " · " + c + "</option>",
       )
       .join(""),
-  file = (fn, m = true) =>
-    '<input type="file" accept="image/jpeg,image/png,image/webp" ' +
+  file = (fn, m = true, label = "📤 上传照片") =>
+    '<label class="upload-btn"><span>' +
+    label +
+    '</span><input type="file" accept="image/jpeg,image/png,image/webp" ' +
     (m ? "multiple" : "") +
     ' onchange="' +
     fn +
-    "(Array.from(this.files));this.value=''\">",
+    "(Array.from(this.files));this.value=''\"></label>",
   read = (f) =>
     new Promise((ok, bad) => {
       let r = new FileReader();
@@ -187,9 +189,9 @@ let lib = Array.from({ length: 32 }, (_, i) => ({
   serial = 0;
 function addPanel() {
   return (
-    "<details><summary>管理图库 · " +
+    "<details><summary>📁 管理图库（当前 " +
     lib.length +
-    " 张　按点位追加图片</summary>" +
+    " 张）· 点此追加自己的照片</summary>" +
     line(
       '<select id="camera">' +
         options(false) +
@@ -197,10 +199,10 @@ function addPanel() {
         dateInput("importDay") +
         clock("stamp", "15:00") +
         "每张间隔 1 分钟" +
-        file("addFiles") +
+        file("addFiles", true, "📤 追加照片到图库") +
         btn("清空图库", "clearLib()"),
     ) +
-    "<small>仅保留在本页。导入前请将衣物或物品置于画面中央，勿使用真实监控图片。</small></details>"
+    "<small>仅保留在当前页面，不上传云端。请勿使用真实监控图片。</small></details>"
   );
 }
 function clearLib() {
@@ -251,8 +253,26 @@ function initSearch() {
     num === 7
       ? '<div class="grid"><div>' +
         card(
-          "参考图 · " + cams[target.cam] + " " + target.time,
-          '<div class="photo"><img class="hero" style="max-height:none;aspect-ratio:auto" src="' +
+          "目标参考图 · " + cams[target.cam] + " " + target.time,
+          line(
+            (lib[0]?.src === src("a", 1)
+              ? '<span class="tag-label">一键试用：</span>' +
+                [
+                  ["🧥 红衣背包", 0],
+                  ["🧳 黄色箱子", 1],
+                  ["🛵 电动车", 2],
+                ]
+                  .map(([s, i]) =>
+                    btn(
+                      s,
+                      "selectTarget(" + i + ")",
+                      target.src === lib[i]?.src ? "active" : "",
+                    ),
+                  )
+                  .join("")
+              : "") + file("custom", false, "📤 上传目标照片"),
+          ) +
+            '<div class="photo"><img class="hero" style="max-height:310px;aspect-ratio:auto" src="' +
             target.src +
             '">' +
             (target.box
@@ -262,47 +282,62 @@ function initSearch() {
                 : "") +
             "</div>" +
             line(
-              ["衣物", "物品"]
-                .map((s) =>
-                  btn(
-                    s,
-                    "mode=\'" + s + "\';initSearch()",
-                    mode === s ? "active" : "",
-                  ),
-                )
-                .join("") +
-                '<select id="count"><option value="3">前三张</option><option value="8">前八张</option><option value="160">全部候选</option></select>' +
-                btn("开始检索", "search()", "primary"),
+              '<span class="tag-label">按什么找：</span>' +
+                [
+                  ["衣物", "🧥 按衣物找人"],
+                  ["物品", "🎒 按物品找物"],
+                ]
+                  .map(([val, lbl]) =>
+                    btn(
+                      lbl,
+                      "mode='" + val + "';initSearch()",
+                      mode === val ? "active" : "",
+                    ),
+                  )
+                  .join("") +
+                '<select id="count"><option value="3">找最像的前 3 张</option><option value="8">找最像的前 8 张</option><option value="160">看全部候选</option></select>' +
+                btn("🔍 开始找轨迹", "search()", "primary"),
             ) +
+            '<details class="adv-box"><summary>🔧 高级调整（框选衣物/物品 · 改时间点位 · 最低相似分）</summary>' +
             line(
-              btn("框选参考区域", "selectArea(-1)") +
+              btn("✂️ 框选参考区域", "selectArea(-1)") +
                 btn("调整图库选区", "galleryAreas()") +
-                btn("时间线导出", "exportRoute()"),
+                btn("⬇ 导出轨迹 CSV", "exportRoute()"),
             ) +
-            "<small>仅框选衣物或物品，请避开头部。图库可逐图调整，未框选时默认使用中央区域。</small>" +
             line(
               '<select id="qc">' +
                 options(false) +
                 "</select>" +
                 dateInput("queryDay", target.date) +
                 clock("qt", target.time) +
-                file("custom", false),
+                '<label>最低相似分 <input type="number" min="0" max="100" id="floor" value="' +
+                (mode === "衣物" ? 40 : 50) +
+                '"></label>',
             ) +
-            (lib[0]?.src === src("a", 1)
-              ? line(
-                  ["红衣背包", "黄色箱子", "电动车"]
-                    .map((s, i) => btn(s, "selectTarget(" + i + ")"))
-                    .join(""),
-                )
-              : ""),
+            "<small>只框选衣物或物品，请避开人脸/头部。调低相似分可看到更多候选图。</small></details>",
         ) +
         '</div><div id="route"></div></div>'
       : card(
-          "中文检索",
+          "🔍 输入中文一句话找图",
           line(
-            '<input class="stretch" id="text" value="下午3点后穿红外套、背黑色双肩包的人" onkeydown="if(event.key===\'Enter\')search()">' +
-              btn("查找图片", "search()", "primary"),
+            '<input class="stretch" id="text" value="下午3点后穿红外套、背黑色双肩包的人" placeholder="直接打字描述，如：穿红色外套背双肩包的人 / 黄色行李箱" onkeydown="if(event.key===\'Enter\')search()">' +
+              btn("🔍 查找图片", "search()", "primary"),
           ) +
+            line(
+              '<span class="tag-label">点一下直接搜：</span>' +
+                [
+                  "黄色行李箱",
+                  "绿色电动车",
+                  "蓝色雨伞",
+                  "橙色背包",
+                  "白狗",
+                  "绿色长裙",
+                  "黄色雨衣",
+                ]
+                  .map((q) => btn(q, "quick('" + q + "')"))
+                  .join(""),
+            ) +
+            '<details class="adv-box"><summary>🔧 按点位 / 时间段 / 相似度进一步筛选 <span id="explain" class="blue" style="font-weight:400;margin-left:8px"></span></summary>' +
             line(
               '<select id="filter">' +
                 options() +
@@ -310,24 +345,14 @@ function initSearch() {
                 clock("from", "00:00") +
                 "至" +
                 clock("to", "23:59") +
-                btn("应用筛选", "search()"),
+                '<label>最低相似分 <input type="number" min="0" max="100" id="floor" value="18"></label>' +
+                btn("应用筛选", "search()", "primary"),
             ) +
-            line(
-              [
-                "黄色行李箱",
-                "绿色电动车",
-                "蓝色雨伞",
-                "橙色背包",
-                "白狗",
-                "绿色长裙",
-                "黄色雨衣",
-              ]
-                .map((q) => btn(q, "quick(\'" + q + "\')"))
-                .join(""),
-            ),
+            "<small>低于最低分的图片不显示，调为 0 可看全部排序结果。</small></details>",
         );
   $("app").innerHTML =
     q +
+    (num === 7 ? '<div id="explain" class="blue" style="margin-bottom:8px"></div>' : "") +
     '<div id="out"></div><div class="card" id="library">' +
     addPanel() +
     "</div>";
@@ -346,16 +371,6 @@ function initSearch() {
         }
       };
   }
-  $("out").insertAdjacentHTML(
-    "beforebegin",
-    '<div class="card" id="criteria">' +
-      line(
-        '<label>最低相似分 <input type="number" min="0" max="100" id="floor" value="' +
-          (num === 7 ? (mode === "衣物" ? 40 : 50) : 18) +
-          '"></label><small>低于此分不显示，可调为 0 查看全部排名。相似分不是概率。</small>',
-      ) +
-      '<div id="explain" class="blue"></div></div>',
-  );
   $("floor").onchange = search;
   search();
 }
@@ -554,49 +569,69 @@ function setup8() {
   $("app").innerHTML =
     '<div class="grid"><div><div id="signal"></div><div id="view"></div></div><div>' +
     card(
-      "值班控制 · 刷新后默认关闭",
+      "🎯 样图演练 · 点一下立即切换场景",
       line(
-        btn("开启提示", "toggle()", "primary").replace(
-          "<button",
-          '<button id="switch"',
-        ) +
-          "生效时段" +
-          clock("lo", "14:00") +
-          "至" +
-          clock("hi", "17:00"),
-      ) +
-        line(
-          "抓拍起点" +
-            clock("base", "15:00") +
-            '间隔秒 <input id="gap" type="number" min="1" max="30" value="5"> 停留秒 <input id="limit" type="number" min="1" value="15">',
-        ) +
-        line(
-          btn("逐点回放", "playRoute()") +
-            btn("停止", "clearInterval(playback)"),
-        ) +
-        "<small>按抓拍时间判断，支持跨午夜。按时间顺序导入同一固定区域图片，单张无法判断持续停留。</small>" +
-        line(file("load8")),
-    ) +
-    card(
-      "样图演练",
-      line(
-        ["持续遮面", "大包裹", "普通游客", "更多对照"]
-          .map((s, i) => btn(s, "demo8(" + i + ")"))
-          .join(""),
+        [
+          ["🎭 持续遮面", 0],
+          ["📦 超大包裹", 1],
+          ["🚶 普通游客", 2],
+          ["🔍 更多对照", 3],
+        ]
+          .map(([s, i]) => btn(s, "demo8(" + i + ")"))
+          .join("") + file("load8", true, "📤 上传连续照片"),
       ) + '<div id="frames" class="tiles"></div>',
     ) +
     '<div id="stats"></div>' +
     card(
-      "人工复核",
+      "🔔 值班开关与时段设置（刷新默认关闭）",
       line(
-        ["待核查", "排除提示", "信息不足"]
-          .map((s) => btn(s, "note8(\'" + s + "\')"))
+        btn("🔔 开启值班提示", "toggle()", "primary").replace(
+          "<button",
+          '<button id="switch"',
+        ) +
+          btn("▶ 逐张播放", "play8()") +
+          btn("⏹ 停止", "clearInterval(playback)"),
+      ) +
+        '<div class="param-grid">' +
+        "<label>值班开始" +
+        clock("lo", "14:00") +
+        "</label>" +
+        "<label>值班结束" +
+        clock("hi", "17:00") +
+        "</label>" +
+        "<label>第一张时间" +
+        clock("base", "15:00") +
+        "</label>" +
+        '<label>每张间隔(秒)<input id="gap" type="number" min="1" max="30" value="5"></label>' +
+        '<label style="grid-column:span 2">遮面停留满几秒提醒<input id="limit" type="number" min="1" value="15"></label>' +
+        "</div>" +
+        "<small>按抓拍时间判断是否在值班时段内（支持跨午夜）。单张图无法判断持续停留。</small>",
+    ) +
+    card(
+      "👮 人工复核记录",
+      line(
+        ["🔎 待核查", "✕ 排除提示", "👀 信息不足"]
+          .map((s) => btn(s, "note8('" + s + "')"))
           .join(""),
       ) + '<div id="notes"></div>',
     ) +
     "</div></div>";
   for (let k of ["lo", "hi", "base", "gap", "limit"]) $(k).oninput = render8;
   demo8(0);
+}
+function play8() {
+  clearInterval(playback);
+  if (!frames.length) return;
+  let i = 0;
+  choose8(0);
+  playback = setInterval(() => {
+    i++;
+    if (i >= frames.length) {
+      clearInterval(playback);
+      return;
+    }
+    choose8(i);
+  }, 900);
 }
 function note8(s) {
   if (frames[current])
@@ -613,7 +648,8 @@ function note8(s) {
 }
 function toggle() {
   enabled = !enabled;
-  $("switch").textContent = enabled ? "关闭提示" : "开启提示";
+  $("switch").textContent = enabled ? "🔕 关闭值班提示" : "🔔 开启值班提示";
+  $("switch").className = enabled ? "warn" : "primary";
   render8();
 }
 function demo8(i) {
@@ -679,19 +715,23 @@ function render8() {
   let hit = enabled && within(current) && reason;
   $("signal").innerHTML =
     '<div class="notice ' +
-    (hit ? "hot" : "") +
-    '">' +
+    (hit ? "hot" : !enabled ? "off" : "") +
+    '"><span>' +
     (!enabled
-      ? "提示已关闭 · 仅预览分析"
+      ? "🔕 提示开关尚未打开（当前仅预览，不会提醒）"
       : !valid
-        ? "请检查时段和间隔"
+        ? "⚠️ 请检查时段和间隔填写"
         : !within(current)
-          ? "不在值班时段 · 未提示"
+          ? "⏰ 不在值班时段内 · 暂不提醒"
           : !r.quality
-            ? "信息不足 · 选区过小或对比度过低"
+            ? "ℹ️ 信息不足 · 选区过小或对比度过低"
             : hit
-              ? reason + " · 请人工复核"
-              : "观察中 · 未触发提示") +
+              ? "🚨 " + reason + " · 请人工复核"
+              : "✅ 观察中 · 未触发提示") +
+    "</span>" +
+    (!enabled
+      ? btn("🔔 点此开启值班提示", "toggle()", "primary")
+      : btn("关闭提示", "toggle()")) +
     "</div>";
   $("view").innerHTML = card(
     '固定区域　<span id="stamp8">' +
@@ -945,12 +985,17 @@ function desk() {
     card(
       "人工复核记录",
       line(
-        '<input id="shift" aria-label="席位" value="值班一席" maxlength="20" style="width:115px"><input id="note" class="stretch" maxlength="150" placeholder="填写核对依据或处置说明">',
+        '<input id="shift" aria-label="席位" value="值班一席" maxlength="20" style="width:115px"><input id="note" class="stretch" maxlength="150" placeholder="填写或点下方快捷语填入核对说明">',
       ) +
+        '<div class="quick-notes"><span class="tag-label">一键填入：</span>' +
+        ["情况属实，已通知现场核查处理", "经看图核对正常，确认为误报", "已派附近巡逻人员到场处置完毕"]
+          .map((t) => '<button type="button" onclick="$(\'note\').value=\'' + t + '\'">' + t + "</button>")
+          .join("") +
+        "</div>" +
         line(
           ["确认", "误报", "已处置"]
             .map((s, i) =>
-              btn(s, "record(\'" + s + "\')", ["primary", "", "warn"][i]),
+              btn(s, "record('" + s + "')", ["primary", "", "warn"][i]),
             )
             .join(""),
         ) +
