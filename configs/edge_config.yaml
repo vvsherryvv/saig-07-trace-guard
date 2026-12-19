@@ -1,0 +1,22 @@
+# #07-#10 街区检索、遮面观察与统一复核 · 端侧声明式配置
+module:
+  id: "07-10"
+  name: "street-suite"
+  port: 8070
+  camera_range: "C01-C12"
+model:
+  backbone: "CLIP-ViT-B/16"
+  device: "auto"
+  cache_max_items: 400
+rules:
+  observe_mask_threshold: 65.0
+  observe_box_threshold: 85.0
+  min_image_side_px: 64
+  min_luma_std: 9.0
+  nl_search_bg_debias_alpha: 0.55
+compliance:
+  offline_only: true
+  face_recognition: false
+  plate_recognition: false
+  auto_enforcement: false
+  human_review_required: true

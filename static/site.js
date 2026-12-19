@@ -2,20 +2,23 @@ const $ = (s) => document.getElementById(s),
   num = Number(location.search.slice(1)) || 7,
   names = ["轨迹溯源", "遮面与包裹", "一句话查图", "统一复核"],
   cams = [
-    "高空天桥商业街",
-    "高空十字路口",
-    "高空步行广场",
-    "高空商业连廊",
-    "高空宽阔街口",
-    "高空商铺街口",
-    "高空老街牌坊",
-    "高空临街通道",
-    "高空清澈路口",
+    "巴公房子大客流监控",
+    "黎黄陂路车辆穿行监控",
+    "巴公南广场姿态监控",
+    "街心广场冲突监控",
+    "街区异常聚集监控",
+    "步行街手持物监控",
+    "老街通道跨点溯源",
+    "江滩步道遮面停留监控",
+    "街区多目标语义监控",
+    "雨雾低能见度街区监控",
+    "大雪步行街监控",
+    "雨雪突发冲突监控",
   ],
   steps = [
-    "已接入 9 路高空监控图库（一帧一图）|点参考画面或框选目标查找|右边看跨点轨迹，下方看相似帧",
-    "默认接入 C08 高空临街通道连续帧|点「开启提示」进入实时值班模式|看顶部提醒与连续停留评分",
-    "已汇总 C01–C09 全部高空监控抓拍帧|直接打中文描述搜车/人/场景|点图片放大核对或批量导出",
+    "已接入 12 路全天候监控图库（一帧一图 · 含雨雪）|点参考画面或框选目标查找|右边看跨点轨迹，下方看相似帧",
+    "默认接入 C08 江滩步道遮面连续帧|点「开启提示」进入实时值班模式|看顶部提醒与连续停留评分",
+    "已汇总 C01–C12 全部监控抓拍帧（含晴/雨/雪）|直接打中文描述搜人/车/天气/异常|点图片放大核对或批量导出",
     "点击左侧点位或事件列表|看截图并点快捷语快速填说明|点确认/误报/已处置，一键出日报",
   ],
   pad = (n) => String(n).padStart(2, "0"),
@@ -37,7 +40,7 @@ const $ = (s) => document.getElementById(s),
     cams
       .map(
         (c, i) =>
-          '<option value="' + i + '">C0' + (i + 1) + " · " + c + "</option>",
+          '<option value="' + i + '">C' + pad(i + 1) + " · " + c + "</option>",
       )
       .join(""),
   file = (fn, m = true, label = "📤 上传照片") =>
@@ -79,8 +82,8 @@ const $ = (s) => document.getElementById(s),
         item.cam +
         '"><b>' +
         caption +
-        "</b><br><small>C0" +
-        (item.cam + 1) +
+        "</b><br><small>C" +
+        pad(item.cam + 1) +
         " · " +
         item.date +
         " " +
@@ -142,18 +145,21 @@ function modal(s) {
 }
 function map(route = [], active = -1, fn = "point") {
   let pts = [
-    [82, 56],
-    [244, 52],
-    [408, 56],
-    [136, 146],
-    [298, 142],
-    [468, 146],
-    [98, 232],
-    [276, 234],
-    [452, 232],
+    [72, 54],
+    [216, 54],
+    [360, 54],
+    [504, 54],
+    [72, 144],
+    [216, 144],
+    [360, 144],
+    [504, 144],
+    [72, 234],
+    [216, 234],
+    [360, 234],
+    [504, 234],
   ];
   return (
-    '<svg viewBox="0 0 600 300" class="map"><defs><pattern id="p" width="60" height="40" patternUnits="userSpaceOnUse"><rect width="54" height="35" rx="5" fill="#152e47"/></pattern></defs><rect width="600" height="300" fill="url(#p)"/><path d="M550 0 Q460 164 596 300" stroke="#124a67" stroke-width="72" fill="none"/><path d="M0 100L600 65 M0 263L530 205 M80 0L220 300 M263 0L414 300 M0 165L510 145" stroke="#34516a" stroke-width="16" fill="none"/><text x="20" y="24" fill="#aad1ea" font-size="12">北 ↑　9 路高空监控点位</text><polyline fill="none" stroke="#51ebc1" stroke-width="4" stroke-dasharray="9 4" points="' +
+    '<svg viewBox="0 0 600 300" class="map"><defs><pattern id="p" width="60" height="40" patternUnits="userSpaceOnUse"><rect width="54" height="35" rx="5" fill="#152e47"/></pattern></defs><rect width="600" height="300" fill="url(#p)"/><path d="M550 0 Q460 164 596 300" stroke="#124a67" stroke-width="72" fill="none"/><path d="M0 100L600 65 M0 263L530 205 M80 0L220 300 M263 0L414 300 M0 165L510 145" stroke="#34516a" stroke-width="16" fill="none"/><text x="20" y="24" fill="#aad1ea" font-size="12">北 ↑　12 路全天候监控点位（C10–C12 雨雪）</text><polyline fill="none" stroke="#51ebc1" stroke-width="4" stroke-dasharray="9 4" points="' +
     route.filter((i) => pts[i]).map((i) => pts[i].join(",")).join(" ") +
     '"/>' +
     pts
@@ -167,16 +173,18 @@ function map(route = [], active = -1, fn = "point") {
           x +
           " " +
           y +
-          ')"><circle r="16" fill="' +
+          ')"><circle r="14" fill="' +
           (active === i
             ? "#f59340"
             : route.includes(i)
               ? "#067e74"
-              : "#1169ad") +
-          '" stroke="white" stroke-width="1.8"/><text text-anchor="middle" y="5" font-size="11" fill="white">0' +
-          (i + 1) +
-          '</text><rect x="-56" y="18" width="112" height="22" rx="5" fill="#091425"/><text y="33" font-size="11" fill="white" text-anchor="middle">' +
-          cams[i] +
+              : i >= 9
+                ? "#0e7490"
+                : "#1169ad") +
+          '" stroke="white" stroke-width="1.6"/><text text-anchor="middle" y="4" font-size="10.5" fill="white">' +
+          pad(i + 1) +
+          '</text><rect x="-58" y="16" width="116" height="21" rx="5" fill="#091425"/><text y="30" font-size="10" fill="white" text-anchor="middle">' +
+          cams[i].slice(0, 8) +
           "</text></g>",
       )
       .join("") +
@@ -273,12 +281,13 @@ function initSearch() {
             (cameraGalleryReady
               ? '<span class="tag-label">切换监控参考帧：</span>' +
                 [
-                  ["C07 老街牌坊", 24],
-                  ["C02 十字路口", 4],
-                  ["C09 清澈路口", 32],
-                  ["C01 天桥商业街", 0],
+                  ["红衣背包 (C07)", "C07_01.jpg"],
+                  ["黄色行李箱 (C09)", "C09_01.jpg"],
+                  ["绿色电动车 (C09)", "C09_02.jpg"],
+                  ["白色面具 (C08)", "C08_01.jpg"],
                 ]
-                  .filter(([, i]) => lib[i])
+                  .map(([s, fname]) => [s, lib.findIndex((x) => x.src.endsWith("/" + fname))])
+                  .filter(([, i]) => i >= 0)
                   .map(([s, i]) =>
                     btn(
                       s,
@@ -335,23 +344,24 @@ function initSearch() {
         ) +
         '</div><div id="route"></div></div>'
       : card(
-          "🔍 中文一句话搜 9 路高空监控抓拍帧（共 " + lib.length + " 帧 · 一帧一图）",
+          "🔍 中文一句话搜 12 路全天候监控帧（共 " + lib.length + " 帧 · 含晴/雨/雪）",
           line(
-            '<input class="stretch" id="text" value="十字路口的白色轿车" placeholder="直接搜监控里的目标，如：白色轿车、红色汽车、白色货车、公交车、斑马线行人、古风牌坊、过街天桥" onkeydown="if(event.key===\'Enter\')search()">' +
+            '<input class="stretch" id="text" value="红外套双肩包" placeholder="直接搜监控目标或天气，如：红外套双肩包、黄色行李箱、白色面具、大纸箱包裹、雨天、大雪、肢体冲突、老人倒地、手持长刀" onkeydown="if(event.key===\'Enter\')search()">' +
               btn("🔍 查找监控帧", "search()", "primary"),
           ) +
             line(
-              '<span class="tag-label">监控热词直搜：</span>' +
+              '<span class="tag-label">全天候热词直搜：</span>' +
                 [
-                  "白色轿车",
-                  "红色汽车",
-                  "白色货车",
-                  "公交车",
-                  "斑马线行人",
-                  "过街天桥",
-                  "古风牌坊",
-                  "商业连廊",
-                  "电动车",
+                  "红外套双肩包",
+                  "黄色行李箱",
+                  "白色面具",
+                  "大纸箱包裹",
+                  "雨天街景",
+                  "大雪步行街",
+                  "肢体冲突",
+                  "老人倒地",
+                  "密集人群",
+                  "电动车穿行",
                 ]
                   .map((q) => btn(q, "quick('" + q + "')"))
                   .join(""),
@@ -367,7 +377,7 @@ function initSearch() {
                 '<label>最低相似分 <input type="number" min="0" max="100" id="floor" value="18"></label>' +
                 btn("应用筛选", "search()", "primary"),
             ) +
-            "<small>所有候选均来自 C01–C09 公开高空监控视频逐帧抽图（每帧一张）。调低最低分可查看全部排序。</small></details>",
+            "<small>所有候选均来自 C01–C12 全天候监控视频逐帧抽图（一帧一图，含 C10–C12 雨雪点位）。调低最低分可查看全部排序。</small></details>",
         );
   $("app").innerHTML =
     q +
@@ -423,8 +433,8 @@ function save(i) {
   let r = (num === 7 ? route : results)[i];
   download(
     r.src,
-    "C0" +
-      (r.cam + 1) +
+    "C" +
+      pad(r.cam + 1) +
       "-" +
       r.time.replace(":", "") +
       "." +
@@ -445,7 +455,7 @@ function drawRoute() {
         route
           .map((r, i) =>
             btn(
-              "C0" + (r.cam + 1) + " " + r.date.slice(5) + " " + r.time,
+              "C" + pad(r.cam + 1) + " " + r.date.slice(5) + " " + r.time,
               "preview(" + i + ")",
             ),
           )
@@ -588,7 +598,7 @@ function setup8() {
   $("app").innerHTML =
     '<div class="grid"><div><div id="signal"></div><div id="view"></div></div><div>' +
     card(
-      "📹 监控连续帧序列（C08 高空临街通道）",
+      "📹 监控连续帧序列（C08 江滩步道遮面停留监控）",
       line(
         '<span class="tag-label">当前已加载监控抽帧，或手动导入：</span>' +
           file("load8", true, "📤 上传连续监控帧"),
@@ -1177,7 +1187,7 @@ async function bundle() {
     const r = results[+el.value];
     return {
       src: r.src,
-      stamp: "C0" + (r.cam + 1) + "_" + r.date + "_" + r.time.replace(":", ""),
+      stamp: "C" + pad(r.cam + 1) + "_" + r.date + "_" + r.time.replace(":", ""),
     };
   });
   if (!items.length) return alert("请先选择图片");

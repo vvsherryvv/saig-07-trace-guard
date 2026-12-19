@@ -1,0 +1,24 @@
+name: Edge CI (#07-#10 street-suite)
+
+on:
+  push:
+    branches: ["main", "topic*"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install lightweight test runner
+        run: pip install pytest
+      - name: Static syntax check
+        run: python -m py_compile main.py dashboard.py validate.py benchmark.py
+      - name: Run compliance & config verification
+        run: pytest -v tests/test_lexicon_and_rules.py tests/test_conditions.py
