@@ -31,7 +31,7 @@ function parseConditions(input, places) {
     return [h, min].map((n) => String(n).padStart(2, "0")).join(":");
   });
   let cam = places.findIndex((s) => q.includes(s)),
-    code = q.match(/(?:C0?|摄像头0?)([1-9])|([1-9])号(?:点位|摄像头)/i);
+    code = q.match(/(?:C0?|摄像头0?)(1[0-2]|[1-9])|(1[0-2]|[1-9])号(?:点位|摄像头)/i);
   if (code) cam = Number(code[1] || code[2]) - 1;
   let [a, b] = times,
     label = "全天",

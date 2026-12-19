@@ -50,7 +50,7 @@ def read(src):
     try:
         if re.fullmatch("/sample_data/[abc]/[01][0-9].png", src):
             src = root / src[1:]
-        elif re.fullmatch(r"/camera_frames/C0[1-9]_[0-9]{2}\.jpg", src) and camera_frames_dir.is_dir():
+        elif re.fullmatch(r"/camera_frames/C(?:0[1-9]|1[0-2])_[0-9]{2}\.jpg", src) and camera_frames_dir.is_dir():
             src = camera_frames_dir / Path(src).name
         elif src.startswith("data:image/") and len(src) < 22000000:
             src = BytesIO(base64.b64decode(src.split(",", 1)[1], validate=True))
@@ -157,6 +157,17 @@ lex = (
     "双肩背包:backpack 双肩包:backpack 背包:backpack 书包:backpack 背囊:backpack 包裹:parcel 纸箱:cardboard_box 纸盒:cardboard_box "
     "行李箱:suitcase 拉杆箱:suitcase 皮箱:suitcase 旅行箱:suitcase 箱包:luggage 行李:luggage 箱子:suitcase 手提包:handbag 挎包:shoulder_bag "
     "遮阳伞:umbrella 雨伞:umbrella 伞:umbrella 撑伞:umbrella 小狗:dog 狗:dog 锥:traffic_cone 条纹:striped "
+    # Weather & adverse conditions (C10-C12 rain/snow)
+    "雨雾:rainy_foggy_street_weather 雨天:rainy_street_with_umbrellas_and_wet_road 下雨:rainy_street_with_umbrellas 雨夜:rainy_street 雨中:rainy_street 积水:wet_rainy_street_reflection 雨:rainy_street_weather "
+    "大雪:heavy_snowfall_winter_street_covered_in_snow 雪天:snowy_winter_street_covered_in_snow 下雪:heavy_snowfall_on_city_street 积雪:snow_covered_street 雪地:snow_covered_street 雪景:snowy_winter_street 雪:snowy_winter_street 冬天:winter_snow_street "
+    # Public safety targets (C01-C09 positive scenes)
+    "白色面具:person_wearing_white_full_face_mask 面具:person_wearing_white_full_face_mask 蒙面:person_wearing_full_face_mask 口罩:medical_mask "
+    "大纸箱:person_carrying_huge_brown_cardboard_box 大包裹:person_carrying_large_brown_cardboard_box 抱纸箱:person_carrying_large_cardboard_box 快递箱:cardboard_box "
+    "肢体冲突:people_fighting_and_pushing_physical_conflict 打架:people_fighting_and_shoving 推搡:people_pushing_and_fighting 冲突:physical_fight_conflict 斗殴:people_fighting "
+    "老人倒地:elderly_person_fallen_lying_on_ground 倒地:person_fallen_lying_flat_on_ground 摔倒:person_fallen_lying_on_ground 晕倒:person_lying_unconscious_on_ground 老人:elderly_person 躺着:person_lying_on_ground "
+    "手持长刀:person_holding_long_metal_knife_blade 长刀:person_holding_long_knife_blade 菜刀:person_holding_knife 刀具:long_knife_blade 持刀:person_holding_knife 刀:long_knife_blade "
+    "电动车穿行:electric_scooter_riding_through_crowded_street 汽车闯入:car_driving_into_pedestrian_street 穿行:riding_through_crowd 聚集:crowd_gathering_in_plaza 围观:crowd_gathering "
+    "红外套:person_wearing_bright_red_jacket 红衣:person_wearing_bright_red_jacket 蓝外套:blue_jacket 黄色行李箱:bright_yellow_rolling_suitcase 黄箱子:bright_yellow_rolling_suitcase 粉色雨伞:pink_umbrella 粉伞:pink_umbrella 绿色电动车:green_electric_scooter 绿电动车:green_electric_scooter "
     # Overhead street landmarks & scenes
     "十字路口:four_way_street_intersection 路口:street_intersection 斑马线:white_zebra_crosswalk 人行横道:zebra_crosswalk "
     "过街天桥:pedestrian_overpass_bridge 人行天桥:pedestrian_overpass_bridge 天桥:pedestrian_overpass_bridge 横幅:red_banner_on_bridge 标语:red_banner "
@@ -174,7 +185,7 @@ def translate(q):
         raise HTTPException(422, "暂不支持否定条件，请改写为需要查找的物品或颜色。")
     terms = re.findall("|".join(sorted(words, key=len, reverse=True)), q)
     if not set(terms) - set("穿骑拖拿"):
-        raise HTTPException(422, "未识别到监控目标或场景词，可尝试：白色轿车、红色汽车、公交车、货车、电动车、斑马线、天桥、牌坊、人群等")
+        raise HTTPException(422, "未识别到监控目标或场景词，可尝试：红外套、黄色行李箱、白色面具、大纸箱、雨天、大雪、肢体冲突、倒地、长刀、电动车等")
     # Deduplicate consecutive identical English phrases
     eng = []
     for t in terms:
@@ -323,7 +334,7 @@ def bundle(data: dict):
         for i, item in enumerate(items, 1):
             im = read(item["src"])
             stamp = item.get("stamp", "")
-            if not re.fullmatch(r"C0[1-9]_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}", stamp):
+            if not re.fullmatch(r"C(?:0[1-9]|1[0-2])_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}", stamp):
                 raise HTTPException(422, "抓拍时间无效")
             raw = BytesIO()
             im.save(raw, format="PNG")

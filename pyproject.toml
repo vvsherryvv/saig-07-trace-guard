@@ -1,0 +1,10 @@
+[project]
+name = "saig-street-suite"
+version = "1.0.0"
+description = "江岸公共安全端侧视觉 AI · #07-#10 街区多点位溯源、遮面包裹观察、一句话查图与统一复核平台"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
