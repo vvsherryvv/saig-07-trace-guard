@@ -32,3 +32,8 @@ def test_lazy_views():
             (ROOT / f"frontend/src/{folder}/{view}.js").is_file()
             for folder in ("views", "compat")
         )
+
+
+def test_single_browser_entry():
+    assert (ROOT / "frontend/index.html").is_file()
+    assert not (ROOT / "static/index.html").exists()
