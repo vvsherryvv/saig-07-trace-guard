@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const {parseConditions,timelineKey,continuous}=require('../static/conditions.js')
+const {parseConditions,timelineKey,continuous}=require('../frontend/src/services/conditions.js')
 const times=['00:10','14:59','15:00','15:01','15:20','15:42','16:00','23:56']
 function test(q,expected){assert.deepEqual(times.filter(parseConditions(q,[]).accept),expected)}
 test('下午三点到三点二十分的红外套',['15:00','15:01','15:20'])

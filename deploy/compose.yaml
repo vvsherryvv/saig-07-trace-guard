@@ -1,0 +1,8 @@
+services:
+  guard:
+    build:
+      context: ..
+    ports:
+      - "127.0.0.1:8070:8070"
+    volumes:
+      - ../runtime_data:/workspace/runtime_data

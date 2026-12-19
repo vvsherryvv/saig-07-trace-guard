@@ -1,4 +1,5 @@
 """Run frontend condition parser and dwell-continuity unit tests via Node.js."""
+
 from __future__ import annotations
 
 import shutil
@@ -19,5 +20,7 @@ def test_frontend_conditions_js():
         text=True,
         check=False,
     )
-    assert res.returncode == 0, f"node test_conditions.js failed: {res.stderr}\n{res.stdout}"
+    assert res.returncode == 0, (
+        f"node test_conditions.js failed: {res.stderr}\n{res.stdout}"
+    )
     assert "conditions passed" in res.stdout

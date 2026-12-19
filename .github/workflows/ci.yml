@@ -1,4 +1,4 @@
-name: Edge CI (#07-#10 street-suite)
+name: saig-07-trace-guard
 
 on:
   push:
@@ -15,10 +15,8 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Install lightweight test runner
-        run: pip install pytest
-      - name: Static syntax check
-        run: python -m py_compile app/main.py app/dashboard.py scripts/validate.py scripts/benchmark.py
-      - name: Run compliance & config verification
-        run: pytest -v tests/test_lexicon_and_rules.py tests/test_conditions.py
+          node-version: "22"
+      - run: python -m pip install pytest ruff
+      - run: make lint
+      - run: ruff check --select F821,F822,F823 backend
+      - run: python -m pytest -v tests/test_layout.py tests/test_lexicon_and_rules.py tests/test_conditions.py tests/test_ranking.py
